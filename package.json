@@ -1,7 +1,7 @@
 {
-    "name": "obsidian-livesync",
+    "name": "obsidian-datamanagement",
     "version": "1.0.43",
-    "description": "Reflect your vault changes to some other devices immediately. Please make sure to disable other synchronize solutions to avoid content corruption or duplication.",
+    "description": "Data Management made easy.",
     "main": "main.js",
     "type": "module",
     "scripts": {
@@ -135,7 +135,7 @@
         "test:e2e:obsidian:upgrade-livesync-batching": "tsx test/e2e-obsidian/scripts/upgrade-livesync-batching.ts"
     },
     "keywords": [],
-    "author": "vorotamoroz",
+    "author": "Anonymous",
     "license": "MIT",
     "devDependencies": {
         "@emnapi/core": "1.11.1",

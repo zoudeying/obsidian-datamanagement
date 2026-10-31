@@ -86,7 +86,7 @@ import {
 // For creating a document
 // const toc = new Set<string>();
 
-export class ObsidianLiveSyncSettingTab extends PluginSettingTab {
+export class ObsidianDataManagementSettingTab extends PluginSettingTab {
     plugin: ObsidianLiveSyncPlugin;
     private _lifetimeComponent?: Component;
     private activePageRefresh?: () => void;
@@ -1370,3 +1370,5 @@ export class ObsidianLiveSyncSettingTab extends PluginSettingTab {
         }
     }
 }
+export const ObsidianLiveSyncSettingTab = ObsidianDataManagementSettingTab;
+export type ObsidianLiveSyncSettingTab = ObsidianDataManagementSettingTab;
