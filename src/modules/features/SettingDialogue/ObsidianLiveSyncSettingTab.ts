@@ -93,7 +93,7 @@ const GENERATED_SETTING_KEYS = new Set<AllSettingItemKey>([
     "tweakModified",
 ]);
 
-export class ObsidianLiveSyncSettingTab extends PluginSettingTab {
+export class ObsidianDataManagementSettingTab extends PluginSettingTab {
     plugin: ObsidianLiveSyncPlugin;
     private _lifetimeComponent?: Component;
     private activePageRefresh?: () => void;
@@ -1382,3 +1382,5 @@ export class ObsidianLiveSyncSettingTab extends PluginSettingTab {
         }
     }
 }
+export const ObsidianLiveSyncSettingTab = ObsidianDataManagementSettingTab;
+export type ObsidianLiveSyncSettingTab = ObsidianDataManagementSettingTab;

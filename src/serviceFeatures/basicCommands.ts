@@ -80,15 +80,15 @@ export function useBasicCommandsFeature(host: BasicCommandsHost): void {
 
         services.API.addCommand({
             id: "livesync-toggle",
-            name: "Toggle LiveSync",
+            name: "Toggle live replication",
             callback: async () => {
                 const settings = services.setting.currentSettings();
                 if (settings.liveSync) {
                     settings.liveSync = false;
-                    log("LiveSync Disabled.", LOG_LEVEL_NOTICE);
+                    log("Data Management Disabled.", LOG_LEVEL_NOTICE);
                 } else {
                     settings.liveSync = true;
-                    log("LiveSync Enabled.", LOG_LEVEL_NOTICE);
+                    log("Data Management Enabled.", LOG_LEVEL_NOTICE);
                 }
                 await services.control.applySettings();
                 await services.setting.saveSettingData();
@@ -97,14 +97,14 @@ export function useBasicCommandsFeature(host: BasicCommandsHost): void {
 
         services.API.addCommand({
             id: "livesync-suspendall",
-            name: "Toggle All Sync.",
+            name: "Toggle All Operations",
             callback: async () => {
                 if (services.appLifecycle.isSuspended()) {
                     services.appLifecycle.setSuspended(false);
-                    log("Self-hosted LiveSync resumed", LOG_LEVEL_NOTICE);
+                    log("Data Management resumed", LOG_LEVEL_NOTICE);
                 } else {
                     services.appLifecycle.setSuspended(true);
-                    log("Self-hosted LiveSync suspended", LOG_LEVEL_NOTICE);
+                    log("Data Management suspended", LOG_LEVEL_NOTICE);
                 }
                 await services.control.applySettings();
                 await services.setting.saveSettingData();
