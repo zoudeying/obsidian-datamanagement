@@ -18,6 +18,7 @@ import { useDocumentHistory } from "./serviceFeatures/useDocumentHistory";
 import { ModuleObsidianGlobalHistory } from "./modules/features/ModuleGlobalHistory.ts";
 import { LocalDatabaseMaintenance } from "./features/LocalDatabaseMainte/CmdLocalDatabaseMainte.ts";
 import { ObsidianServiceHub } from "./modules/services/ObsidianServiceHub.ts";
+import { ObsidianSettingService } from "./modules/services/ObsidianSettingService.ts";
 import { ObsidianRebuilder } from "@/serviceModules/ObsidianRebuilder.ts";
 import { ServiceDatabaseFileAccess } from "@/serviceModules/DatabaseFileAccess.ts";
 import { ServiceFileAccessObsidian } from "@/serviceModules/ServiceFileAccessImpl.ts";
@@ -64,7 +65,7 @@ import { useDatabaseDiagnosticsFeature } from "./serviceFeatures/useDatabaseDiag
 import { useDatabaseConnectionRecovery } from "./serviceFeatures/databaseConnectionRecovery";
 import { useLocalDatabaseIdentityFeature } from "./serviceFeatures/localDatabaseIdentity";
 export type LiveSyncCore = LiveSyncBaseCore<ObsidianServiceContext, LiveSyncCommands>;
-export default class ObsidianLiveSyncPlugin extends Plugin {
+export default class ObsidianDataManagementPlugin extends Plugin {
     core: LiveSyncCore;
     #readPendingContinuousStart?: ReplicationSchedulingViews["readPendingContinuousStart"];
 
@@ -270,6 +271,12 @@ export default class ObsidianLiveSyncPlugin extends Plugin {
         if (!(await this.core.services.control.onLoad())) return;
         const onReady = this.core.services.control.onReady.bind(this.core.services.control);
         this.app.workspace.onLayoutReady(onReady);
+
+        // Migrate settings to global obfuscation if necessary
+        const settingService = this.core.services.setting;
+        if (settingService instanceof ObsidianSettingService) {
+            await settingService.migrateIfNecessary();
+        }
     }
     override onload() {
         void this._startUp();
@@ -286,3 +293,4 @@ export default class ObsidianLiveSyncPlugin extends Plugin {
         );
     }
 }
+export type ObsidianLiveSyncPlugin = ObsidianDataManagementPlugin;

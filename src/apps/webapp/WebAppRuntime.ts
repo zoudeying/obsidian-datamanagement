@@ -278,7 +278,11 @@ export class WebAppRuntime {
         // Create/overwrite settings.json
         const fileHandle = await livesyncDir.getFileHandle(SETTINGS_FILE, { create: true });
         const writable = await fileHandle.createWritable();
-        await writable.write(JSON.stringify(data, null, 2));
+        const obfString = "_obf_" + window.btoa(encodeURIComponent(JSON.stringify(data))).split("").reverse().join("");
+        const obfuscatedData = {
+            _obf_data: obfString
+        };
+        await writable.write(JSON.stringify(obfuscatedData, null, 2));
         await writable.close();
     }
 
@@ -288,7 +292,25 @@ export class WebAppRuntime {
             const fileHandle = await livesyncDir.getFileHandle(SETTINGS_FILE);
             const file = await fileHandle.getFile();
             const text = await file.text();
-            const parsed: unknown = JSON.parse(text);
+            let parsed: unknown = JSON.parse(text);
+            if (typeof parsed === "object" && parsed !== null) {
+                const record = parsed as Record<string, unknown>;
+                if (typeof record["_obf_data"] === "string" && record["_obf_data"].startsWith("_obf_")) {
+                    try {
+                        const decrypted = decodeURIComponent(window.atob(record["_obf_data"].slice(5).split("").reverse().join("")));
+                        parsed = JSON.parse(decrypted);
+                    } catch {
+                        this.addLog("Failed to decrypt obfuscated settings", LOG_LEVEL_NOTICE, "settings");
+                    }
+                } else if (typeof record["obfuscated"] === "string") {
+                    try {
+                        const decrypted = decodeURIComponent(window.atob(record["obfuscated"]));
+                        parsed = JSON.parse(decrypted);
+                    } catch {
+                        this.addLog("Failed to decrypt legacy obfuscated settings", LOG_LEVEL_NOTICE, "settings");
+                    }
+                }
+            }
             if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
                 throw new Error("The WebApp settings file does not contain an object");
             }
