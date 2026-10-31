@@ -479,7 +479,44 @@ export async function main(
 
     // Setup settings handlers
     const settingService = serviceHubInstance.setting;
-    const originalSettingsText = await fs.readFile(settingsPath, "utf-8").catch(() => undefined);
+    const decodeSettingsText = (content: string | undefined): { text: string | undefined; wasObfuscated: boolean } => {
+        if (!content) return { text: undefined, wasObfuscated: false };
+        try {
+            const data = JSON.parse(content);
+            if (typeof data === "object" && data !== null) {
+                if ("_obf_data" in data && typeof data._obf_data === "string" && data._obf_data.startsWith("_obf_")) {
+                    const decrypted = decodeURIComponent(
+                        Buffer.from(data._obf_data.slice(5).split("").reverse().join(""), "base64").toString("utf-8")
+                    );
+                    return { text: decrypted, wasObfuscated: true };
+                }
+                if ("obfuscated" in data && typeof data.obfuscated === "string") {
+                    const decrypted = decodeURIComponent(
+                        Buffer.from(data.obfuscated, "base64").toString("utf-8")
+                    );
+                    return { text: decrypted, wasObfuscated: false };
+                }
+            }
+        } catch {
+            // plain text or malformed
+        }
+        return { text: content, wasObfuscated: false };
+    };
+
+    const encodeSettingsText = (jsonText: string): string => {
+        const obfString =
+            "_obf_" +
+            Buffer.from(encodeURIComponent(jsonText))
+                .toString("base64")
+                .split("")
+                .reverse()
+                .join("");
+        return JSON.stringify({ _obf_data: obfString }, null, 2);
+    };
+
+    const rawSettingsContent = await fs.readFile(settingsPath, "utf-8").catch(() => undefined);
+    const { text: originalSettingsText, wasObfuscated: initialWasObfuscated } = decodeSettingsText(rawSettingsContent);
+    let isGloballyObfuscated = initialWasObfuscated;
     let latestPreparedSettingsText: string | undefined;
     let preparedSettingsRevision = 0;
     let commandIsRunning = false;
@@ -506,10 +543,13 @@ export async function main(
     (settingService as InjectableSettingService<NodeServiceContext>).loadData.setHandler(
         async (): Promise<ObsidianLiveSyncSettings | undefined> => {
             try {
-                const content = await fs.readFile(settingsPath, "utf-8");
+                const rawContent = await fs.readFile(settingsPath, "utf-8");
+                const { text: content, wasObfuscated } = decodeSettingsText(rawContent);
+                isGloballyObfuscated = wasObfuscated;
+                if (!content) return undefined;
                 const data = JSON.parse(content) as ObsidianLiveSyncSettings;
                 if (options.verbose) {
-                    writeStderrLine(standardIo, `[Settings] Loaded from ${settingsPath}`);
+                    writeStderrLine(standardIo, `[Settings] Loaded from ${settingsPath}${isGloballyObfuscated ? " (obfuscated)" : ""}`);
                 }
                 // Force disable IndexedDB adapter in CLI environment without mutating the loaded settings object.
                 return { ...data, useIndexedDBAdapter: false };
@@ -599,14 +639,16 @@ export async function main(
     process.on("SIGTERM", () => void shutdown("SIGTERM"));
 
     const writeSettingsAtomically = async (content: string | undefined): Promise<void> => {
-        if (content === undefined || content === originalSettingsText) return;
+        if (content === undefined || (content === originalSettingsText && isGloballyObfuscated)) return;
         const temporaryPath = `${settingsPath}.${process.pid}.tmp`;
         await fs.mkdir(path.dirname(settingsPath), { recursive: true });
         try {
-            await fs.writeFile(temporaryPath, content, "utf-8");
+            const obfuscatedContent = encodeSettingsText(content);
+            await fs.writeFile(temporaryPath, obfuscatedContent, "utf-8");
             await fs.rename(temporaryPath, settingsPath);
+            isGloballyObfuscated = true;
             if (options.verbose) {
-                writeStderrLine(standardIo, `[Settings] Saved to ${settingsPath}`);
+                writeStderrLine(standardIo, `[Settings] Saved to ${settingsPath} (obfuscated)`);
             }
         } catch (error) {
             await fs.unlink(temporaryPath).catch(() => {});
@@ -626,6 +668,18 @@ export async function main(
         const settingsAfterLoadText = latestPreparedSettingsText
             ? preserveStoredSetting(latestPreparedSettingsText, originalSettingsText, "useIndexedDBAdapter")
             : originalSettingsText;
+
+        // Migrate settings to global obfuscation if necessary
+        if (
+            !isGloballyObfuscated &&
+            core.services.setting.settings &&
+            Object.keys(core.services.setting.settings).length > 0
+        ) {
+            if (options.verbose) {
+                writeStderrLine(standardIo, `[Settings] Migrating to global obfuscation...`);
+            }
+            await core.services.setting.saveSettingData();
+        }
 
         // Capture configured policy before temporary CLI startup suspension.
         // Long-running commands restore only the settings they own.

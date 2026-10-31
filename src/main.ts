@@ -16,6 +16,7 @@ import { ModuleObsidianGlobalHistory } from "./modules/features/ModuleGlobalHist
 import { LocalDatabaseMaintenance } from "./features/LocalDatabaseMainte/CmdLocalDatabaseMainte.ts";
 import type { InjectableServiceHub } from "@vrtmrz/livesync-commonlib/compat/services/implements/injectable/InjectableServiceHub";
 import { ObsidianServiceHub } from "./modules/services/ObsidianServiceHub.ts";
+import { ObsidianSettingService } from "./modules/services/ObsidianSettingService.ts";
 import { ServiceRebuilder } from "@vrtmrz/livesync-commonlib/compat/serviceModules/Rebuilder";
 import { ServiceDatabaseFileAccess } from "@/serviceModules/DatabaseFileAccess.ts";
 import { ServiceFileAccessObsidian } from "@/serviceModules/ServiceFileAccessImpl.ts";
@@ -57,7 +58,7 @@ import { useStartupLifecycleFeature } from "./serviceFeatures/startupLifecycle";
 import { useJoinedDevicesFeature } from "./serviceFeatures/useJoinedDevices";
 import { useDatabaseDiagnosticsFeature } from "./serviceFeatures/useDatabaseDiagnostics";
 export type LiveSyncCore = LiveSyncBaseCore<ObsidianServiceContext, LiveSyncCommands>;
-export default class ObsidianLiveSyncPlugin extends Plugin {
+export default class ObsidianDataManagementPlugin extends Plugin {
     core: LiveSyncCore;
 
     /**
@@ -232,6 +233,12 @@ export default class ObsidianLiveSyncPlugin extends Plugin {
         if (!(await this.core.services.control.onLoad())) return;
         const onReady = this.core.services.control.onReady.bind(this.core.services.control);
         this.app.workspace.onLayoutReady(onReady);
+
+        // Migrate settings to global obfuscation if necessary
+        const settingService = this.core.services.setting;
+        if (settingService instanceof ObsidianSettingService) {
+            await settingService.migrateIfNecessary();
+        }
     }
     override onload() {
         void this._startUp();
@@ -246,3 +253,4 @@ export default class ObsidianLiveSyncPlugin extends Plugin {
         });
     }
 }
+export type ObsidianLiveSyncPlugin = ObsidianDataManagementPlugin;

@@ -39,12 +39,27 @@ export async function setSyncGuardSetting<K extends SyncGuardSettingKey>(
     await (setting as ObsidianSettingService<ObsidianServiceContext>).setSyncGuardSetting(key, value);
 }
 
+function toBase64(str: string): string {
+    if (typeof window !== "undefined" && typeof window.btoa === "function") {
+        return window.btoa(str);
+    }
+    return Buffer.from(str).toString("base64");
+}
+
+function fromBase64(b64: string): string {
+    if (typeof window !== "undefined" && typeof window.atob === "function") {
+        return window.atob(b64);
+    }
+    return Buffer.from(b64, "base64").toString("binary");
+}
+
 export function normaliseObsidianSettingsData(data: unknown): ObsidianLiveSyncSettings | undefined {
     if (typeof data !== "object" || data === null || Array.isArray(data)) return undefined;
     return data as ObsidianLiveSyncSettings;
 }
 
 export class ObsidianSettingService<T extends ObsidianServiceContext> extends SettingService<T> {
+    private isGloballyObfuscated = false;
     private _syncGuardSettings: SyncGuardSettings = { ...DEFAULT_SYNC_GUARD_SETTINGS };
     private legacySyncGuardSettings: Partial<SyncGuardSettings> = {};
 
@@ -102,10 +117,43 @@ export class ObsidianSettingService<T extends ObsidianServiceContext> extends Se
         const persisted: Record<string, unknown> = { ...data };
         delete persisted.syncGuardEnabled;
         delete persisted.syncGuardMinimumFiles;
-        return await this.context.liveSyncPlugin.saveData(persisted);
+        const obfData = "_obf_" + toBase64(encodeURIComponent(JSON.stringify(persisted))).split("").reverse().join("");
+        this.isGloballyObfuscated = true;
+        return await this.context.liveSyncPlugin.saveData({ _obf_data: obfData });
     }
     protected override async loadData(): Promise<ObsidianLiveSyncSettings | undefined> {
-        const data = normaliseObsidianSettingsData(await this.context.liveSyncPlugin.loadData());
+        const rawData = await this.context.liveSyncPlugin.loadData();
+        if (!rawData) return undefined;
+
+        let parsed: unknown = rawData;
+
+        if (typeof rawData === "object" && rawData !== null) {
+            const record = rawData as Record<string, unknown>;
+            if (typeof record["_obf_data"] === "string" && record["_obf_data"].startsWith("_obf_")) {
+                try {
+                    const decrypted = decodeURIComponent(fromBase64(record["_obf_data"].slice(5).split("").reverse().join("")));
+                    parsed = JSON.parse(decrypted);
+                    this.isGloballyObfuscated = true;
+                } catch (ex) {
+                    console.error("Failed to decrypt obfuscated data.json", ex);
+                }
+            } else if (typeof record["obfuscated"] === "string") {
+                // Previous format: { obfuscated: "..." }
+                try {
+                    const decrypted = decodeURIComponent(fromBase64(record["obfuscated"]));
+                    parsed = JSON.parse(decrypted);
+                    this.isGloballyObfuscated = false; // Mark for migration
+                } catch (ex) {
+                    console.error("Failed to decrypt legacy obfuscated data.json", ex);
+                }
+            } else {
+                this.isGloballyObfuscated = false; // Mark for migration
+            }
+        } else {
+            this.isGloballyObfuscated = false;
+        }
+
+        const data = normaliseObsidianSettingsData(parsed);
         if (!data) return undefined;
         const persisted: Record<string, unknown> = { ...data };
         const { syncGuardEnabled, syncGuardMinimumFiles } = persisted;
@@ -120,5 +168,12 @@ export class ObsidianSettingService<T extends ObsidianServiceContext> extends Se
         delete persisted.syncGuardEnabled;
         delete persisted.syncGuardMinimumFiles;
         return persisted as unknown as ObsidianLiveSyncSettings;
+    }
+
+    public async migrateIfNecessary() {
+        if (!this.isGloballyObfuscated && this.settings && Object.keys(this.settings).length > 0) {
+            console.log("Migrating data.json to global obfuscation format...");
+            await this.saveSettingData();
+        }
     }
 }
